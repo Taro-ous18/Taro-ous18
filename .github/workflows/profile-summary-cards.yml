@@ -5,15 +5,52 @@ on:
     - cron: "* */24 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     name: generate
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: vn7n24fzkq/github-profile-summary-cards@release
         env:
           GITHUB_TOKEN: ${{ secrets.TOKEN }}
         with:
           USERNAME: ${{ github.repository_owner }}
+          AUTO_PUSH: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile-summary-cards
+          path: profile-summary-card-output/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Remove old profile summary cards
+        run: rm -rf -- profile-summary-card-output/
+      - uses: actions/download-artifact@v4
+        with:
+          name: profile-summary-cards
+          path: profile-summary-card-output/
+      - name: Commit and push profile summary cards
+        shell: bash
+        run: |
+          git add -A -- profile-summary-card-output/
+          if git diff --cached --quiet -- profile-summary-card-output/; then
+            echo "Profile summary cards are unchanged."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Update profile summary cards"
+          git push origin HEAD:main
